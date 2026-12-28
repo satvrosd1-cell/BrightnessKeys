@@ -2,6 +2,8 @@
 
 **Make your keyboard's brightness keys control your external monitors on Windows, and see volume, brightness, Caps Lock and Num Lock on screen like on a laptop.**
 
+[**Download**](../../releases/latest)
+
 ![The on-screen display for volume, brightness, mute and Caps Lock, in dark and light mode](images/osd.png)
 
 On a desktop PC, the brightness keys usually do nothing useful: Windows generally controls only built-in laptop screens. BrightnessKeys listens for those keys and sets the brightness on the monitors themselves, over DDC/CI.
@@ -21,20 +23,23 @@ On a desktop PC, the brightness keys usually do nothing useful: Windows generall
 
 ## Install
 
-You build it yourself, with the C# compiler that comes with Windows. It takes one command.
-
-1. Click **Code > Download ZIP** above and extract it to a folder you will keep.
-2. Open PowerShell in that folder and build it:
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\build.ps1
-   ```
-
-3. Start it, now and every time you sign in:
+1. Download **`BrightnessKeys-1.0.0.zip`** from the [latest release](../../releases/latest) and extract it to a folder you will keep.
+2. Double-click `BrightnessKeys.exe`. It has no window: press Caps Lock to see that it runs.
+3. To start it every time you sign in, open PowerShell in that folder and run:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\add-to-startup.ps1
    ```
+
+The program is not code-signed, so Windows may show a "Windows protected your PC" warning. If you prefer, build it yourself instead.
+
+### Build it yourself
+
+You need nothing but the C# compiler that comes with Windows. Click **Code > Download ZIP** above, extract it, open PowerShell in that folder and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
 
 **Uninstall:** press Win+R, open `shell:startup` and delete `BrightnessKeys`. Then end `BrightnessKeys` in Task Manager and delete the folder.
 
