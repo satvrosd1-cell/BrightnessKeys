@@ -287,6 +287,7 @@ static class Program
         if (args.Length == 2 && args[0] == "--preview")
         {
             // Pictures of the on-screen display, to look at without pressing anything
+            Directory.CreateDirectory(args[1]);
             foreach (bool light in new bool[] { false, true })
                 foreach (OsdKind k in new OsdKind[] { OsdKind.Brightness, OsdKind.Volume, OsdKind.Muted, OsdKind.CapsLock, OsdKind.NumLock })
                     foreach (double v in k == OsdKind.Volume ? new double[] { 0, 0.2, 0.5, 1 } : k < OsdKind.CapsLock ? new double[] { 0.7 } : new double[] { 0, 1 })
