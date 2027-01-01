@@ -1,4 +1,5 @@
-// The on-screen display: a small panel above the taskbar for the volume, the brightness, Caps Lock and Num Lock.
+// The on-screen display: a small panel above the taskbar for the volume, the brightness, Caps Lock, Num Lock
+// and the keyboard language.
 // It never takes the focus or a click.
 using System;
 using System.Diagnostics;
@@ -12,7 +13,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-enum OsdKind { Brightness, Volume, Muted, CapsLock, NumLock }
+enum OsdKind { Brightness, Volume, Muted, CapsLock, NumLock, Language }
 
 class Osd : NativeWindow
 {
@@ -27,6 +28,7 @@ class Osd : NativeWindow
     byte alpha;
     bool caps, num;
     int looks;
+    IntPtr window, layout;                                                // the window in front at the last look, and its keyboard layout
 
     // Call on the thread that runs the message loop.
     public static void Start()
@@ -72,6 +74,7 @@ class Osd : NativeWindow
         keys.Interval = 50;
         keys.Tick += delegate
         {
+            LookAtLanguage();
             // (not zero: down now, or pressed since the last look)
             bool pressed = GetAsyncKeyState((int)Keys.CapsLock) != 0 | GetAsyncKeyState((int)Keys.NumLock) != 0;
             if (pressed) looks = 6;                                       // a busy program takes the key a little later
@@ -87,6 +90,36 @@ class Osd : NativeWindow
         output.Interval = 3000;
         output.Tick += delegate { volume.Follow(); };
         output.Start();
+    }
+
+    // A change is shown only while one window stays in front: another window may simply have a language of its own.
+    void LookAtLanguage()
+    {
+        uint pid;
+        IntPtr w = GetForegroundWindow();
+        if (w == IntPtr.Zero) return;
+        IntPtr l = GetKeyboardLayout(GetWindowThreadProcessId(w, out pid));
+        if (l == IntPtr.Zero) return;
+        bool changed = w == window && l != layout;
+        window = w; layout = l;
+        // (Explorer shows the language itself)
+        if (changed && !ExplorerIsShell()) Display(OsdKind.Language, 1, CultureOf(l));
+    }
+
+    static CultureInfo CultureOf(IntPtr layout)
+    {
+        try { return new CultureInfo((int)(layout.ToInt64() & 0xFFFF)); }
+        catch (ArgumentException) { return CultureInfo.InvariantCulture; }
+    }
+
+    // "English", or "English (United States)" where another English is installed too.
+    static string NameOf(CultureInfo c)
+    {
+        if (c.Equals(CultureInfo.InvariantCulture)) return "?";
+        foreach (InputLanguage other in InputLanguage.InstalledInputLanguages)
+            if (other.Culture.LCID != c.LCID && other.Culture.TwoLetterISOLanguageName == c.TwoLetterISOLanguageName) return c.NativeName;
+        string name = c.IsNeutralCulture ? c.NativeName : c.Parent.NativeName;
+        return char.ToUpper(name[0], c) + name.Substring(1);
     }
 
     // Windows keeps the lock states up to date only for the program that has the keyboard, so they are read as that program sees
@@ -119,14 +152,14 @@ class Osd : NativeWindow
         catch (InvalidOperationException) { return false; }
     }
 
-    void Display(OsdKind kind, double value)
+    void Display(OsdKind kind, double value, CultureInfo language = null)
     {
         // A window over a game in exclusive full screen would minimize the game.
         int state;
         if (SHQueryUserNotificationState(out state) == 0 && state == 3) return;
         Rectangle screen = Screen.PrimaryScreen.Bounds;
         float scale = GetDpiForSystem() / 96f;
-        using (Bitmap b = Render(kind, value, scale, UsesLight()))
+        using (Bitmap b = Render(kind, value, scale, UsesLight(), language))
         {
             Point at = new Point(screen.Left + (screen.Width - b.Width) / 2, screen.Bottom - (int)(116 * scale) - b.Height / 2);
             alpha = 255;
@@ -180,8 +213,8 @@ class Osd : NativeWindow
         return (kind == OsdKind.CapsLock ? "Caps Lock " : "Num Lock ") + state;
     }
 
-    // `value`: the brightness or volume from 0 to 1, or 1 for a lock that is on.
-    public static Bitmap Render(OsdKind kind, double value, float scale, bool light)
+    // `value`: the brightness or volume from 0 to 1, or 1 for a lock that is on. `language`: only for OsdKind.Language.
+    public static Bitmap Render(OsdKind kind, double value, float scale, bool light, CultureInfo language = null)
     {
         const int margin = 14, height = 48;
         bool on = value > 0.5;
@@ -193,7 +226,7 @@ class Osd : NativeWindow
         using (Font font = new Font("Segoe UI", 14f * scale, FontStyle.Regular, GraphicsUnit.Pixel))
         {
             bool level = kind == OsdKind.Brightness || kind == OsdKind.Volume || kind == OsdKind.Muted;
-            string words = level ? null : Words(kind, on);
+            string words = level ? null : kind == OsdKind.Language ? NameOf(language) : Words(kind, on);
             float width = 212;
             if (words != null)
                 using (Bitmap one = new Bitmap(1, 1))
@@ -227,7 +260,8 @@ class Osd : NativeWindow
                 else
                 {
                     if (kind == OsdKind.CapsLock) CapsArrow(g, icon, on ? accent : dim, on, scale);
-                    else NumBox(g, icon, on ? accent : dim, on, back, scale);
+                    else if (kind == OsdKind.NumLock) LetterBox(g, icon, "1", 12, on ? accent : dim, on, back, scale);
+                    else LetterBox(g, icon, language.TwoLetterISOLanguageName.ToUpperInvariant(), 10, accent, true, back, scale);
                     Write(g, words, font, text, new RectangleF(icon.Right + 12 * scale, panel.Top, panel.Right - icon.Right - 12 * scale, panel.Height), StringAlignment.Near);
                 }
             }
@@ -298,13 +332,13 @@ class Osd : NativeWindow
         }
     }
 
-    static void NumBox(Graphics g, RectangleF r, Color c, bool on, Color back, float scale)
+    static void LetterBox(Graphics g, RectangleF r, string letters, float size, Color c, bool on, Color back, float scale)
     {
         RectangleF box = new RectangleF(r.Left + 1.5f * scale, r.Top + 1.5f * scale, r.Width - 3 * scale, r.Height - 3 * scale);
         if (on) Fill(g, box, 4 * scale, c);
         using (GraphicsPath path = Round(box, 4 * scale))
         using (Pen pen = new Pen(c, 1.5f * scale)) g.DrawPath(pen, path);
-        using (Font f = new Font("Segoe UI", 12f * scale, FontStyle.Bold, GraphicsUnit.Pixel)) Write(g, "1", f, on ? back : c, box, StringAlignment.Center);
+        using (Font f = new Font("Segoe UI", size * scale, FontStyle.Bold, GraphicsUnit.Pixel)) Write(g, letters, f, on ? back : c, box, StringAlignment.Center);
     }
 
     static void Fill(Graphics g, RectangleF r, float radius, Color c)
@@ -331,6 +365,7 @@ class Osd : NativeWindow
     [DllImport("user32.dll")] static extern short GetKeyState(int key);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
     [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] static extern IntPtr GetShellWindow();

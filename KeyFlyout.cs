@@ -1,8 +1,8 @@
 // Makes the keyboard's brightness keys control external monitors over DDC/CI.
-// BrightnessKeys.exe          listen in the background
-// BrightnessKeys.exe --step N change both monitors by N steps (e.g. -1) and exit
-// BrightnessKeys.exe --preview DIR  save pictures of the on-screen display
-// BrightnessKeys.exe --test   lower each monitor one step, read back, restore
+// KeyFlyout.exe          listen in the background
+// KeyFlyout.exe --step N change both monitors by N steps (e.g. -1) and exit
+// KeyFlyout.exe --preview DIR  save pictures of the on-screen display
+// KeyFlyout.exe --test   lower each monitor one step, read back, restore
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,7 +13,7 @@ using System.Windows.Forms;
 static class Log
 {
     static readonly object Gate = new object();
-    static readonly string FilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "BrightnessKeys.log");
+    static readonly string FilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "KeyFlyout.log");
     public static void Reset() { try { File.Delete(FilePath); } catch { } }
     public static void Write(string s)
     {
@@ -289,13 +289,17 @@ static class Program
             // Pictures of the on-screen display, to look at without pressing anything
             Directory.CreateDirectory(args[1]);
             foreach (bool light in new bool[] { false, true })
+            {
+                foreach (string name in new string[] { "en-US", "el-GR", "de-DE", "ja-JP" })
+                    using (System.Drawing.Bitmap b = Osd.Render(OsdKind.Language, 1, 2, light, new System.Globalization.CultureInfo(name))) b.Save(Path.Combine(args[1], "Language-" + name + (light ? "-light" : "-dark") + ".png"));
                 foreach (OsdKind k in new OsdKind[] { OsdKind.Brightness, OsdKind.Volume, OsdKind.Muted, OsdKind.CapsLock, OsdKind.NumLock })
                     foreach (double v in k == OsdKind.Volume ? new double[] { 0, 0.2, 0.5, 1 } : k < OsdKind.CapsLock ? new double[] { 0.7 } : new double[] { 0, 1 })
                         using (System.Drawing.Bitmap b = Osd.Render(k, v, 2, light)) b.Save(Path.Combine(args[1], k + "-" + v.ToString(System.Globalization.CultureInfo.InvariantCulture) + (light ? "-light" : "-dark") + ".png"));
+            }
             return 0;
         }
         bool first;
-        using (Mutex mutex = new Mutex(true, "BrightnessKeys.SingleInstance", out first))
+        using (Mutex mutex = new Mutex(true, "KeyFlyout.SingleInstance", out first))
         {
             if (!first) return 0;
             Log.Reset();
