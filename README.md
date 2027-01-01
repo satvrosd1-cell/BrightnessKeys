@@ -23,10 +23,8 @@ On a desktop PC, the brightness keys usually do nothing useful: Windows generall
 
 ## Install
 
-> The ready-to-run download is still version 1.0.0, under the old name `BrightnessKeys` and without the keyboard language. For the newest version, build it yourself (below).
-
-1. Download the zip from the [latest release](../../releases/latest) and extract it to a folder you will keep.
-2. Double-click the program. It has no window: press Caps Lock to see that it runs.
+1. Download **`KeyFlyout-1.1.0.zip`** from the [latest release](../../releases/latest) and extract it to a folder you will keep.
+2. Double-click `KeyFlyout.exe`. It has no window: press Caps Lock to see that it runs.
 3. To start it every time you sign in, open PowerShell in that folder and run:
 
    ```powershell
