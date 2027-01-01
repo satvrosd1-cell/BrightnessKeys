@@ -1,0 +1,58 @@
+# Builds KeyFlyout, checks that it starts and draws its panels, and packs the download.
+# A tag such as v1.1.0 also publishes that download as a release.
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write   # to publish the release
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          .\build.ps1
+          if (-not (Test-Path KeyFlyout.exe)) { throw 'The build failed.' }
+      - name: Draw every panel
+        run: |
+          $p = Start-Process .\KeyFlyout.exe -ArgumentList '--preview', 'preview' -Wait -PassThru
+          $n = @(Get-ChildItem preview -Filter *.png).Count
+          "exit code $($p.ExitCode), $n pictures"
+          if ($p.ExitCode -ne 0 -or $n -ne 28) { throw 'Expected 28 pictures.' }
+      - name: Run in the background
+        run: |
+          $p = Start-Process .\KeyFlyout.exe -PassThru
+          Start-Sleep 5
+          if ($p.HasExited) { throw "It ended with code $($p.ExitCode)." }
+          Stop-Process -Id $p.Id
+          $log = Get-Content KeyFlyout.log
+          $log
+          if (-not ($log -match 'listening for brightness keys') -or ($log -match 'failed|error')) { throw 'Unexpected log.' }
+      - name: Pack
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { 'test' }
+          New-Item -ItemType Directory pack\KeyFlyout | Out-Null
+          Copy-Item KeyFlyout.exe, add-to-startup.ps1, LICENSE pack\KeyFlyout
+          (Get-Content .github\download-readme.txt -Raw).Replace('VERSION', $version) | Set-Content pack\KeyFlyout\README.txt -NoNewline
+          Compress-Archive pack\KeyFlyout "KeyFlyout-$version.zip"
+          (Get-FileHash "KeyFlyout-$version.zip").Hash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: preview
+      - name: Publish
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          gh release create $env:GITHUB_REF_NAME "KeyFlyout-$version.zip" --verify-tag --title "KeyFlyout $version" --notes-file .github\release-notes.md
+          if ($LASTEXITCODE) { throw 'The release failed.' }
